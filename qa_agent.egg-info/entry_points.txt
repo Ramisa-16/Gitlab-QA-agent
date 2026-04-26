@@ -1,0 +1,2 @@
+[console_scripts]
+qa-agent = src.cli:main
