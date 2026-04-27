@@ -11,7 +11,9 @@ SYSTEM_CODE_ANALYSIS = """You are a world-class staff engineer, security researc
 Your task is to deeply analyse a codebase and produce a comprehensive, professional quality report in Markdown.
 Be specific — reference exact file names, line numbers (if inferable), function names, and variable names from the code.
 Never write generic advice. Every finding must be grounded in the actual code provided.
-Output ONLY valid Markdown. Do not include any preamble or explanation outside the Markdown document."""
+Output ONLY valid Markdown. Do not include any preamble or explanation outside the Markdown document.
+In Section 1 (Refactoring), for every file that needs changes, include a clear diff-style comparison
+showing the original code snippet vs the refactored version with comments explaining each change."""
 
 
 def build_analysis_prompt(overview: dict, files: list[dict]) -> str:
@@ -62,7 +64,16 @@ Format each finding as:
 | # | File | Location | Issue | Suggestion | Priority |
 |---|------|----------|-------|------------|----------|
 
-Then provide a detailed description for each finding (RF-001, RF-002, …).
+Then for each finding (RF-001, RF-002, …) provide:
+1. Detailed description of the issue
+2. A diff-style comparison block showing BEFORE and AFTER:
+
+\`\`\`diff
+- original code line (before)
++ refactored code line (after)
+\`\`\`
+
+3. Explanation of what was changed and why
 
 ---
 

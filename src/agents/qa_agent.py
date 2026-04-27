@@ -18,6 +18,8 @@ from src.prompts import (
     build_test_generation_prompt,
     SYSTEM_CODE_ANALYSIS,
     build_analysis_prompt,
+    SYSTEM_REFACTOR,
+    build_refactor_prompt,
 )
 
 console = Console()
@@ -110,10 +112,15 @@ class QAAgent:
         test_md = self._generate_test_cases(overview, files)
 
         # 4. Generate analysis report
+        # 4. Generate analysis report
         console.print("  [cyan]→[/] Generating code analysis report with LLM…")
         analysis_md = self._generate_analysis(overview, files)
 
-        # 5. Commit (or dry-run print)
+        # 5. Generate refactored files
+        console.print("  [cyan]→[/] Generating refactored code files with LLM…")
+        refactored_files = self._generate_refactored_files(files)
+
+        # 6. Commit (or dry-run print)
         timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
         if self.dry_run:
@@ -122,6 +129,7 @@ class QAAgent:
             )
             console.print(f"\n--- test_cases.md (first 500 chars) ---\n{test_md[:500]}\n")
             console.print(f"\n--- code_analysis.md (first 500 chars) ---\n{analysis_md[:500]}\n")
+            console.print(f"\n--- refactored files: {[f['path'] for f in refactored_files]} ---\n")
             return
 
         self.gitlab.commit_file(
@@ -148,6 +156,20 @@ class QAAgent:
                 "Generated automatically by QA Agent (AI-powered)."
             ),
         )
+
+        # Commit each refactored file
+        for rf in refactored_files:
+            self.gitlab.commit_file(
+                project=project,
+                branch_name=self.branch_name,
+                file_path=rf["path"],
+                content=rf["content"],
+                commit_message=(
+                    f"[AUTO GENERATED] Refactored {rf['original_path']} — {timestamp}\n\n"
+                    "Only necessary refactoring applied. Original file untouched.\n"
+                    "Generated automatically by QA Agent (AI-powered)."
+                ),
+            )
 
         console.print(f"  [bold green]✓ Done:[/] {project.name}")
 
@@ -178,7 +200,48 @@ class QAAgent:
             title=f"Code Quality Analysis — {overview['name']}",
             category="CODE ANALYSIS",
         )
+    
+    def _generate_refactored_files(self, files: list[dict]) -> list[dict]:
+        """
+        For each file that needs refactoring, generate a refactored version.
+        Returns list of {path, original_path, content} dicts.
+        Only files where the LLM finds necessary changes are included.
+        """
+        refactored = []
 
+        for f in files:
+            try:
+                console.print(f"    [dim]Checking {f['path']} for refactoring…[/]")
+                user_prompt = build_refactor_prompt(f)
+                raw = self.llm.chat(
+                    system=SYSTEM_REFACTOR,
+                    user=user_prompt,
+                    max_tokens=8000,
+                )
+
+                # If LLM says no changes needed, skip
+                if raw.strip().upper().startswith("NO_REFACTOR"):
+                    console.print(f"    [dim]✓ {f['path']} — no changes needed.[/]")
+                    continue
+
+                # Build refactored file path: agent.py → refactored_agent.py
+                parts = f["path"].rsplit("/", 1)
+                if len(parts) == 2:
+                    refactored_path = f"{parts[0]}/refactored_{parts[1]}"
+                else:
+                    refactored_path = f"refactored_{parts[0]}"
+
+                refactored.append({
+                    "path": refactored_path,
+                    "original_path": f["path"],
+                    "content": raw,
+                })
+                console.print(f"    [green]✓[/] Refactored: {f['path']} → {refactored_path}")
+
+            except Exception as exc:
+                console.print(f"    [yellow]Warning: could not refactor {f['path']}: {exc}[/]")
+
+        return refactored
     # ── helpers ───────────────────────────────────────────────────────
 
     @staticmethod
