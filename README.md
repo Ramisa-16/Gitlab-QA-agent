@@ -130,6 +130,7 @@ A structured test plan with:
 - Security test cases
 - Performance test cases
 - Coverage summary & CI recommendations
+- Token usage summary showing input, output, and total tokens used to generate the file
 
 ### `qa-reports/code_analysis.md`
 
@@ -140,6 +141,8 @@ A five-section quality report covering:
 4. **Secrets Detection** — flags hardcoded credentials
 5. **Performance Bottleneck Detector** — actionable optimisation strategies
 6. **Executive Summary** — counts by severity across all categories
+
+Each generated Markdown report starts with a metadata header and a token usage table showing the input tokens, output tokens, and total tokens used for that report.
 
 ---
 

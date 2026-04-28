@@ -48,9 +48,10 @@ class LLMClient:
         wait=wait_exponential(multiplier=2, min=4, max=30),
         reraise=True,
     )
-    def chat(self, system: str, user: str, max_tokens: int = 8000) -> str:
+    def chat(self, system: str, user: str, max_tokens: int = 8000) -> dict:
         """
-        Send a chat request and return the assistant's text reply.
+        Send a chat request and return a dict with content and token usage.
+        Returns: {"content": str, "input_tokens": int, "output_tokens": int}
         Retries up to 3 times on transient errors.
         """
         try:
@@ -66,16 +67,20 @@ class LLMClient:
 
     # ── provider implementations ───────────────────────────────────────
 
-    def _anthropic_chat(self, system: str, user: str, max_tokens: int) -> str:
+    def _anthropic_chat(self, system: str, user: str, max_tokens: int) -> dict:
         response = self._client.messages.create(
             model=self.model,
             max_tokens=max_tokens,
             system=system,
             messages=[{"role": "user", "content": user}],
         )
-        return response.content[0].text
+        return {
+            "content": response.content[0].text,
+            "input_tokens": response.usage.input_tokens,
+            "output_tokens": response.usage.output_tokens,
+        }
 
-    def _openai_chat(self, system: str, user: str, max_tokens: int) -> str:
+    def _openai_chat(self, system: str, user: str, max_tokens: int) -> dict:
         response = self._client.chat.completions.create(
             model=self.model,
             max_tokens=max_tokens,
@@ -84,12 +89,24 @@ class LLMClient:
                 {"role": "user", "content": user},
             ],
         )
-        return response.choices[0].message.content
+        return {
+            "content": response.choices[0].message.content,
+            "input_tokens": response.usage.prompt_tokens,
+            "output_tokens": response.usage.completion_tokens,
+        }
 
-    def _gemini_chat(self, system: str, user: str, max_tokens: int) -> str:
+    def _gemini_chat(self, system: str, user: str, max_tokens: int) -> dict:
         full_prompt = f"{system}\n\n{user}"
         response = self._client.generate_content(
             full_prompt,
             generation_config={"max_output_tokens": max_tokens},
         )
-        return response.text
+        # Gemini doesn't always expose token counts, estimate based on text length
+        input_tokens = len(full_prompt) // 4  # rough estimate: 1 token ≈ 4 chars
+        output_tokens = len(response.text) // 4
+        
+        return {
+            "content": response.text,
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+        }
